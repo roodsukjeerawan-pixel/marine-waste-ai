@@ -13,327 +13,105 @@
             background-color: #f0f8ff;
             color: #0b3d91;
             margin: 0;
-            padding: 20px;
+            padding: 15px;
         }
         .container {
-            max-width: 550px;
+            max-width: 580px;
             margin: auto;
             background: white;
-            padding: 25px;
+            padding: 20px;
             border-radius: 15px;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
         }
-        button {
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        button, .upload-label {
             background-color: #0077b6;
             color: white;
             border: none;
-            padding: 12px 16px;
-            margin: 5px 3px;
-            font-size: 15px;
+            padding: 10px 14px;
+            font-size: 14px;
             border-radius: 8px;
             cursor: pointer;
+            display: inline-block;
+            transition: opacity 0.2s;
         }
+        button:hover, .upload-label:hover { opacity: 0.9; }
         button:disabled { background-color: #b0c4de; cursor: not-allowed; }
         #switch-btn { background-color: #f4a261; }
         #capture-btn { background-color: #2a9d8f; }
-        #clear-btn { background-color: #e63946; font-size: 13px; padding: 8px 12px; }
-        #webcam-video {
-            border-radius: 10px;
+        .upload-label { background-color: #6c63ff; }
+        #clear-btn { background-color: #e63946; font-size: 12px; padding: 6px 10px; }
+
+        .preview-box {
             margin-top: 15px;
+            position: relative;
+            display: inline-block;
+            width: 100%;
+            max-width: 320px;
+        }
+        #webcam-video, #uploaded-img {
+            border-radius: 10px;
             width: 100%;
             max-width: 320px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.15);
             background: #000;
+            display: none;
         }
         .mirror { transform: scaleX(-1); }
-        #label-container {
-            margin-top: 20px;
+
+        #status { color: #555; font-size: 14px; margin: 8px 0; }
+
+        /* กล่องคำแนะนำและระยะเวลาย่อยสลาย */
+        #info-card {
+            display: none;
+            margin-top: 15px;
+            padding: 14px;
+            background: #e6f7ff;
+            border-left: 5px solid #0077b6;
+            border-radius: 8px;
             text-align: left;
-            font-size: 15px;
+            font-size: 14px;
+            line-height: 1.5;
         }
-        .result-row { margin-bottom: 10px; }
+        #info-card h4 { margin: 0 0 6px 0; color: #023e8a; font-size: 16px; }
+        .info-badge {
+            display: inline-block;
+            background: #ffedd5;
+            color: #9a3412;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+
+        #label-container {
+            margin-top: 15px;
+            text-align: left;
+            font-size: 14px;
+        }
+        .result-row { margin-bottom: 8px; }
         .bar-bg {
             background-color: #e0e0e0;
             border-radius: 5px;
             overflow: hidden;
-            height: 16px;
-            margin-top: 4px;
+            height: 14px;
+            margin-top: 3px;
         }
         .bar-fill {
             background-color: #00b4d8;
             height: 100%;
             width: 0%;
-            transition: width 0.1s;
-        }
-        #status { color: #666; font-size: 14px; margin-top: 10px; }
-        .gallery-section {
-            margin-top: 30px;
-            border-top: 2px solid #e0f0ff;
-            padding-top: 20px;
-            text-align: left;
-        }
-        .gallery-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        #gallery {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 12px;
-            margin-top: 15px;
-        }
-        .photo-card {
-            background: #f8fbff;
-            border: 1px solid #d0e7ff;
-            border-radius: 10px;
-            padding: 8px;
-            text-align: center;
-            font-size: 13px;
-        }
-        .photo-card img { width: 100%; border-radius: 6px; }
-        .photo-meta { margin: 6px 0; font-weight: bold; color: #0077b6; }
-        .photo-time { font-size: 11px; color: #666; margin-bottom: 6px; }
-        .card-actions button { padding: 5px 8px; font-size: 12px; margin: 2px; }
-    </style>
-</head>
-<body>
-
-<div class="container">
-    <h2>🌊 ระบบคัดแยกขยะทะเล AI</h2>
-    <p id="status">กดปุ่ม "เปิดกล้องเริ่มทำงาน" เพื่อโหลดโมเดล</p>
-
-    <div>
-        <button type="button" id="start-btn" onclick="init()">เปิดกล้องเริ่มทำงาน</button>
-        <button type="button" id="switch-btn" onclick="switchCamera()" disabled>🔄 สลับกล้อง</button>
-        <button type="button" id="capture-btn" onclick="saveToWeb()" disabled>📸 ถ่ายและบันทึกในเว็บ</button>
-    </div>
-
-    <video id="webcam-video" autoplay playsinline muted></video>
-    <canvas id="capture-canvas" width="320" height="320" style="display:none;"></canvas>
-    <div id="label-container"></div>
-
-    <div class="gallery-section">
-        <div class="gallery-header">
-            <h3 style="margin:0;">📂 บันทึกการคัดแยก (<span id="count">0</span>)</h3>
-            <button type="button" id="clear-btn" onclick="clearGallery()">ล้างทั้งหมด</button>
-        </div>
-        <div id="gallery"></div>
-    </div>
-</div>
-
-<script type="text/javascript">
-    const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
-
-    let model, labelContainer, maxPredictions;
-    let currentStream = null;
-    let currentFacingMode = "environment"; // เริ่มที่กล้องหลัง
-    let isRunning = false;
-    let topLabel = "unknown";
-    let topProb = 0;
-
-    const videoEl = document.getElementById("webcam-video");
-    const canvasEl = document.getElementById("capture-canvas");
-    const ctx = canvasEl.getContext("2d");
-
-    let savedRecords = JSON.parse(localStorage.getItem("marineWasteGallery") || "[]");
-    renderGallery();
-
-    async function init() {
-        const startBtn = document.getElementById("start-btn");
-        const statusText = document.getElementById("status");
-        startBtn.disabled = true;
-        statusText.innerText = "กำลังโหลดโมเดล AI และเปิดกล้อง...";
-
-        try {
-            if (!model) {
-                model = await tmImage.load(URL + "model.json", URL + "metadata.json");
-                maxPredictions = model.getTotalClasses();
-            }
-
-            await startCamera(currentFacingMode);
-
-            labelContainer = document.getElementById("label-container");
-            labelContainer.innerHTML = "";
-            for (let i = 0; i < maxPredictions; i++) {
-                const row = document.createElement("div");
-                row.className = "result-row";
-                row.innerHTML = `
-                    <div id="label-text-${i}">-</div>
-                    <div class="bar-bg"><div class="bar-fill" id="bar-fill-${i}"></div></div>
-                `;
-                labelContainer.appendChild(row);
-            }
-
-            isRunning = true;
-            window.requestAnimationFrame(loop);
-
-            document.getElementById("switch-btn").disabled = false;
-            document.getElementById("capture-btn").disabled = false;
-            updateStatusText();
-        } catch (error) {
-            statusText.innerText = "เกิดข้อผิดพลาด: " + error.message;
-            startBtn.disabled = false;
-        }
-    }
-
-    async function startCamera(facingMode) {
-        if (currentStream) {
-            currentStream.getTracks().forEach(track => track.stop());
+            transition: width 0.15s;
         }
 
-        let stream;
-        try {
-            // บังคับเลือกกล้องหลังแบบ exact ก่อน
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { exact: facingMode }, width: 320, height: 320 },
-                audio: false
-            });
-        } catch (e) {
-            // ถ้าอุปกรณ์ไม่รองรับ exact ให้ลองแบบทั่วไป
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: facingMode },
-                audio: false
-            });
-        }
-
-        currentStream = stream;
-        videoEl.srcObject = stream;
-        await videoEl.play();
-
-        if (facingMode === "user") {
-            videoEl.classList.add("mirror");
-        } else {
-            videoEl.classList.remove("mirror");
-        }
-    }
-
-    async function switchCamera() {
-        const switchBtn = document.getElementById("switch-btn");
-        switchBtn.disabled = true;
-        currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
-        document.getElementById("status").innerText = "กำลังสลับกล้อง...";
-
-        try {
-            await startCamera(currentFacingMode);
-            updateStatusText();
-        } catch (error) {
-            // ถ้าย้ายไม่สำเร็จ ให้สลับกลับ
-            currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
-            document.getElementById("status").innerText = "ไม่สามารถสลับกล้องได้ (อุปกรณ์นี้อาจมีกล้องเดียว)";
-        }
-        switchBtn.disabled = false;
-    }
-
-    function updateStatusText() {
-        const camName = (currentFacingMode === "environment") ? "กล้องหลัง" : "กล้องหน้า";
-        document.getElementById("status").innerText = `พร้อมใช้งาน! (${camName}) นำขยะมาส่องได้เลย`;
-    }
-
-    function drawVideoToCanvas() {
-        ctx.save();
-        if (currentFacingMode === "user") {
-            ctx.translate(canvasEl.width, 0);
-            ctx.scale(-1, 1);
-        }
-        ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
-        ctx.restore();
-    }
-
-    async function loop() {
-        if (!isRunning) return;
-        if (videoEl.readyState >= 2) {
-            drawVideoToCanvas();
-            await predict();
-        }
-        window.requestAnimationFrame(loop);
-    }
-
-    async function predict() {
-        const prediction = await model.predict(canvasEl);
-        let highestProb = 0;
-        let highestClass = "";
-
-        for (let i = 0; i < maxPredictions; i++) {
-            const className = prediction[i].className;
-            const probPercent = (prediction[i].probability * 100).toFixed(0);
-
-            document.getElementById(`label-text-${i}`).innerText = `${className}: ${probPercent}%`;
-            document.getElementById(`bar-fill-${i}`).style.width = `${probPercent}%`;
-
-            if (prediction[i].probability > highestProb) {
-                highestProb = prediction[i].probability;
-                highestClass = className;
-            }
-        }
-        topLabel = highestClass;
-        topProb = (highestProb * 100).toFixed(0);
-    }
-
-    function saveToWeb() {
-        if (!currentStream) return;
-        drawVideoToCanvas();
-        const imageData = canvasEl.toDataURL('image/jpeg', 0.7);
-        const now = new Date();
-        const timeStr = now.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
-
-        const record = { id: Date.now(), label: topLabel, prob: topProb, time: timeStr, image: imageData };
-        savedRecords.unshift(record);
-        try {
-            localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
-            renderGallery();
-        } catch (e) {
-            alert("พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็มแล้ว กรุณาลบรูปเก่าออกบางส่วนครับ");
-            savedRecords.shift();
-        }
-    }
-
-    function renderGallery() {
-        const gallery = document.getElementById("gallery");
-        document.getElementById("count").innerText = savedRecords.length;
-        gallery.innerHTML = "";
-        if (savedRecords.length === 0) {
-            gallery.innerHTML = "<p style='color:#888; grid-column:1/-1; text-align:center;'>ยังไม่มีข้อมูลที่บันทึกไว้</p>";
-            return;
-        }
-        savedRecords.forEach(item => {
-            const card = document.createElement("div");
-            card.className = "photo-card";
-            card.innerHTML = `
-                <img src="${item.image}" alt="${item.label}">
-                <div class="photo-meta">${item.label} (${item.prob}%)</div>
-                <div class="photo-time">${item.time}</div>
-                <div class="card-actions">
-                    <button type="button" onclick="downloadOne('${item.image}', '${item.label}_${item.prob}%')">⬇️</button>
-                    <button type="button" style="background:#e63946;" onclick="deleteOne(${item.id})">🗑️</button>
-                </div>
-            `;
-            gallery.appendChild(card);
-        });
-    }
-
-    function downloadOne(dataUrl, name) {
-        const link = document.createElement('a');
-        link.href = dataUrl;
-        link.download = `${name}.jpg`;
-        link.click();
-    }
-
-    function deleteOne(id) {
-        savedRecords = savedRecords.filter(item => item.id !== id);
-        localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
-        renderGallery();
-    }
-
-    function clearGallery() {
-        if (savedRecords.length === 0) return;
-        if (confirm("ต้องการล้างรูปที่บันทึกไว้ทั้งหมดใช่ไหม?")) {
-            savedRecords = [];
-            localStorage.removeItem("marineWasteGallery");
-            renderGallery();
-        }
-    }
-</script>
-
-</body>
-</html>
+        /* ส่วนกราฟสรุปสถิติ */
+        .stats-section {
+            margin-top: 25px;
+            border-top: 2
