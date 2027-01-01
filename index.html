@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ระบบคัดแยกขยะทะเล AI</title>
-    <!-- โหลดไลบรารี TensorFlow.js และ Teachable Machine -->
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
     <style>
@@ -17,7 +16,7 @@
             padding: 20px;
         }
         .container {
-            max-width: 500px;
+            max-width: 550px;
             margin: auto;
             background: white;
             padding: 25px;
@@ -28,26 +27,18 @@
             background-color: #0077b6;
             color: white;
             border: none;
-            padding: 12px 20px;
-            margin: 8px 4px;
-            font-size: 16px;
+            padding: 12px 18px;
+            margin: 6px 4px;
+            font-size: 15px;
             border-radius: 8px;
             cursor: pointer;
             transition: background 0.2s;
         }
-        button:hover {
-            background-color: #023e8a;
-        }
-        button:disabled {
-            background-color: #b0c4de;
-            cursor: not-allowed;
-        }
-        #capture-btn {
-            background-color: #2a9d8f;
-        }
-        #capture-btn:hover {
-            background-color: #21867a;
-        }
+        button:hover { background-color: #023e8a; }
+        button:disabled { background-color: #b0c4de; cursor: not-allowed; }
+        #capture-btn { background-color: #2a9d8f; }
+        #capture-btn:hover { background-color: #21867a; }
+        #clear-btn { background-color: #e63946; font-size: 13px; padding: 8px 12px; }
         #webcam-container canvas {
             border-radius: 10px;
             margin-top: 15px;
@@ -57,16 +48,14 @@
         #label-container {
             margin-top: 20px;
             text-align: left;
-            font-size: 16px;
+            font-size: 15px;
         }
-        .result-row {
-            margin-bottom: 10px;
-        }
+        .result-row { margin-bottom: 10px; }
         .bar-bg {
             background-color: #e0e0e0;
             border-radius: 5px;
             overflow: hidden;
-            height: 18px;
+            height: 16px;
             margin-top: 4px;
         }
         .bar-fill {
@@ -75,10 +64,52 @@
             width: 0%;
             transition: width 0.1s;
         }
-        #status {
+        #status { color: #666; font-size: 14px; margin-top: 10px; }
+        
+        /* ส่วนของแกลเลอรีที่บันทึกในเว็บ */
+        .gallery-section {
+            margin-top: 30px;
+            border-top: 2px solid #e0f0ff;
+            padding-top: 20px;
+            text-align: left;
+        }
+        .gallery-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+            margin-top: 15px;
+        }
+        .photo-card {
+            background: #f8fbff;
+            border: 1px solid #d0e7ff;
+            border-radius: 10px;
+            padding: 8px;
+            text-align: center;
+            font-size: 13px;
+        }
+        .photo-card img {
+            width: 100%;
+            border-radius: 6px;
+        }
+        .photo-meta {
+            margin: 6px 0;
+            font-weight: bold;
+            color: #0077b6;
+        }
+        .photo-time {
+            font-size: 11px;
             color: #666;
-            font-size: 14px;
-            margin-top: 10px;
+            margin-bottom: 6px;
+        }
+        .card-actions button {
+            padding: 5px 8px;
+            font-size: 12px;
+            margin: 2px;
         }
     </style>
 </head>
@@ -90,20 +121,32 @@
 
     <div>
         <button type="button" id="start-btn" onclick="init()">เปิดกล้องเริ่มทำงาน</button>
-        <button type="button" id="capture-btn" onclick="savePhoto()" disabled>📸 ถ่ายรูปและบันทึก</button>
+        <button type="button" id="capture-btn" onclick="saveToWeb()" disabled>📸 ถ่ายและบันทึกในเว็บ</button>
     </div>
 
     <div id="webcam-container"></div>
     <div id="label-container"></div>
+
+    <!-- ส่วนแสดงประวัติรูปที่บันทึกไว้ในเว็บ -->
+    <div class="gallery-section">
+        <div class="gallery-header">
+            <h3 style="margin:0;">📂 บันทึกการคัดแยก (<span id="count">0</span>)</h3>
+            <button type="button" id="clear-btn" onclick="clearGallery()">ล้างทั้งหมด</button>
+        </div>
+        <div id="gallery"></div>
+    </div>
 </div>
 
 <script type="text/javascript">
-    // ลิงก์โมเดล Teachable Machine ของคุณ
     const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
 
     let model, webcam, labelContainer, maxPredictions;
     let topLabel = "unknown";
     let topProb = 0;
+
+    // โหลดรูปที่เคยบันทึกไว้เมื่อเปิดหน้าเว็บ
+    let savedRecords = JSON.parse(localStorage.getItem("marineWasteGallery") || "[]");
+    renderGallery();
 
     async function init() {
         const startBtn = document.getElementById("start-btn");
@@ -111,15 +154,11 @@
         startBtn.disabled = true;
         statusText.innerText = "กำลังโหลดโมเดล AI และเปิดกล้อง...";
 
-        const modelURL = URL + "model.json";
-        const metadataURL = URL + "metadata.json";
-
         try {
-            model = await tmImage.load(modelURL, metadataURL);
+            model = await tmImage.load(URL + "model.json", URL + "metadata.json");
             maxPredictions = model.getTotalClasses();
 
-            const flip = true;
-            webcam = new tmImage.Webcam(320, 320, flip);
+            webcam = new tmImage.Webcam(320, 320, true);
             await webcam.setup();
             await webcam.play();
             window.requestAnimationFrame(loop);
@@ -176,16 +215,81 @@
         topProb = (highestProb * 100).toFixed(0);
     }
 
-    function savePhoto() {
+    // ฟังก์ชันถ่ายรูปและบันทึกลงในหน้าเว็บ (localStorage)
+    function saveToWeb() {
         if (!webcam || !webcam.canvas) return;
 
-        const canvas = webcam.canvas;
+        // แปลงภาพเป็น JPEG ขนาดกะทัดรัดเพื่อให้เก็บได้หลายรูป
+        const imageData = webcam.canvas.toDataURL('image/jpeg', 0.7);
+        const now = new Date();
+        const timeStr = now.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+
+        const record = {
+            id: Date.now(),
+            label: topLabel,
+            prob: topProb,
+            time: timeStr,
+            image: imageData
+        };
+
+        savedRecords.unshift(record); // เพิ่มรูปใหม่ไว้ด้านบนสุด
+        try {
+            localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
+            renderGallery();
+        } catch (e) {
+            alert("พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็มแล้ว กรุณาลบรูปเก่าออกบางส่วนครับ");
+            savedRecords.shift();
+        }
+    }
+
+    // แสดงรายการรูปในแกลเลอรี
+    function renderGallery() {
+        const gallery = document.getElementById("gallery");
+        const countEl = document.getElementById("count");
+        countEl.innerText = savedRecords.length;
+        gallery.innerHTML = "";
+
+        if (savedRecords.length === 0) {
+            gallery.innerHTML = "<p style='color:#888; grid-column:1/-1; text-align:center;'>ยังไม่มีข้อมูลที่บันทึกไว้</p>";
+            return;
+        }
+
+        savedRecords.forEach(item => {
+            const card = document.createElement("div");
+            card.className = "photo-card";
+            card.innerHTML = `
+                <img src="${item.image}" alt="${item.label}">
+                <div class="photo-meta">${item.label} (${item.prob}%)</div>
+                <div class="photo-time">${item.time}</div>
+                <div class="card-actions">
+                    <button type="button" onclick="downloadOne('${item.image}', '${item.label}_${item.prob}%')">⬇️</button>
+                    <button type="button" style="background:#e63946;" onclick="deleteOne(${item.id})">🗑️</button>
+                </div>
+            `;
+            gallery.appendChild(card);
+        });
+    }
+
+    function downloadOne(dataUrl, name) {
         const link = document.createElement('a');
-        
-        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-        link.download = `${topLabel}_${topProb}%_${timestamp}.png`;
-        link.href = canvas.toDataURL('image/png');
+        link.href = dataUrl;
+        link.download = `${name}.jpg`;
         link.click();
+    }
+
+    function deleteOne(id) {
+        savedRecords = savedRecords.filter(item => item.id !== id);
+        localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
+        renderGallery();
+    }
+
+    function clearGallery() {
+        if (savedRecords.length === 0) return;
+        if (confirm("ต้องการล้างรูปที่บันทึกไว้ทั้งหมดใช่ไหม?")) {
+            savedRecords = [];
+            localStorage.removeItem("marineWasteGallery");
+            renderGallery();
+        }
     }
 </script>
 
