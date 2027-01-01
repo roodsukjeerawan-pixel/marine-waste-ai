@@ -187,7 +187,6 @@
     </div>
     <canvas id="capture-canvas" width="320" height="320" style="display:none;"></canvas>
 
-    <!-- การ์ดแสดงคำแนะนำและระยะเวลาย่อยสลาย -->
     <div id="info-card">
         <h4 id="info-title">-</h4>
         <div class="info-badge" id="info-decay">⏳ ย่อยสลาย: -</div>
@@ -196,13 +195,11 @@
 
     <div id="label-container"></div>
 
-    <!-- กราฟแสดงสถิติ -->
     <div class="stats-section">
         <h3>📊 กราฟสรุปสถิติขยะที่บันทึก</h3>
         <div id="stats-chart"></div>
     </div>
 
-    <!-- แกลเลอรีบันทึกภาพ -->
     <div class="gallery-section">
         <div class="gallery-header">
             <h3 style="margin:0; font-size:16px;">📂 บันทึกการคัดแยก (<span id="count">0</span>)</h3>
@@ -215,7 +212,6 @@
 <script type="text/javascript">
     const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
 
-    // ข้อมูลคำแนะนำและระยะเวลาย่อยสลาย (แก้ชื่อคีย์ให้ตรงกับ Teachable Machine ได้เลยครับ)
     const wasteInfo = {
         "ขวดน้ำ": {
             decay: "ประมาณ 450 ปี",
@@ -251,7 +247,7 @@
     let model, labelContainer, maxPredictions;
     let currentStream = null;
     let currentFacingMode = "environment";
-    let mode = "none"; // "camera" หรือ "upload"
+    let mode = "none";
     let isRunning = false;
     let topLabel = "unknown";
     let topProb = 0;
@@ -360,7 +356,6 @@
         document.getElementById("status").innerText = `พร้อมใช้งาน! (${camName}) นำขยะมาส่องได้เลย`;
     }
 
-    // ฟังก์ชันอัปโหลดรูปจากคลังภาพ
     async function handleImageUpload(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -373,7 +368,6 @@
         reader.onload = function(e) {
             imgEl.onload = async function() {
                 imgEl.style.display = "block";
-                // วาดรูปลง canvas ขนาด 320x320 เพื่อทำนายและบันทึก
                 ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
                 ctx.drawImage(imgEl, 0, 0, canvasEl.width, canvasEl.height);
                 await predict();
@@ -405,7 +399,6 @@
     }
 
     function getWasteInfo(label) {
-        // จับคู่แบบตรงตัวก่อน ถ้าไม่เจอให้ลองหาคำที่ใกล้เคียง
         if (wasteInfo[label]) return wasteInfo[label];
         for (const key in wasteInfo) {
             if (label.includes(key) || key.includes(label)) {
@@ -435,7 +428,6 @@
         topLabel = highestClass;
         topProb = (highestProb * 100).toFixed(0);
 
-        // อัปเดตการ์ดคำแนะนำและระยะเวลาย่อยสลาย
         const info = getWasteInfo(topLabel);
         document.getElementById("info-card").style.display = "block";
         document.getElementById("info-title").innerText = `ผลวิเคราะห์: ${topLabel} (${topProb}%)`;
@@ -472,7 +464,6 @@
         }
     }
 
-    // วาดกราฟแท่งสรุปสถิติจากข้อมูลในแกลเลอรี
     function renderStats() {
         const statsDiv = document.getElementById("stats-chart");
         if (savedRecords.length === 0) {
@@ -486,7 +477,6 @@
         });
 
         const total = savedRecords.length;
-        // เรียงจากมากไปน้อย
         const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
         statsDiv.innerHTML = "";
