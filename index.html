@@ -114,4 +114,450 @@
         /* ส่วนกราฟสรุปสถิติ */
         .stats-section {
             margin-top: 25px;
-            border-top: 2
+            border-top: 2px solid #e0f0ff;
+            padding-top: 15px;
+            text-align: left;
+        }
+        .stats-section h3 { margin: 0 0 10px 0; font-size: 16px; }
+        .stat-row { margin-bottom: 8px; font-size: 13px; }
+        .stat-label { display: flex; justify-content: space-between; margin-bottom: 2px; }
+        .stat-bar-bg {
+            background: #e9ecef;
+            border-radius: 6px;
+            height: 16px;
+            overflow: hidden;
+        }
+        .stat-bar-fill {
+            background: linear-gradient(90deg, #0077b6, #00b4d8);
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.3s;
+        }
+
+        /* ส่วนแกลเลอรี */
+        .gallery-section {
+            margin-top: 25px;
+            border-top: 2px solid #e0f0ff;
+            padding-top: 15px;
+            text-align: left;
+        }
+        .gallery-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .photo-card {
+            background: #f8fbff;
+            border: 1px solid #d0e7ff;
+            border-radius: 10px;
+            padding: 8px;
+            text-align: center;
+            font-size: 12px;
+        }
+        .photo-card img { width: 100%; border-radius: 6px; }
+        .photo-meta { margin: 6px 0 2px; font-weight: bold; color: #0077b6; font-size: 13px; }
+        .photo-decay { font-size: 11px; color: #9a3412; margin-bottom: 2px; }
+        .photo-time { font-size: 11px; color: #666; margin-bottom: 6px; }
+        .card-actions button { padding: 4px 8px; font-size: 12px; margin: 2px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🌊 ระบบคัดแยกขยะทะเล AI</h2>
+    <p id="status">เลือก "เปิดกล้อง" หรือ "อัปโหลดรูปภาพ" เพื่อเริ่มวิเคราะห์</p>
+
+    <div class="btn-group">
+        <button type="button" id="start-btn" onclick="initCamera()">📷 เปิดกล้อง</button>
+        <button type="button" id="switch-btn" onclick="switchCamera()" disabled>🔄 สลับกล้อง</button>
+        <label class="upload-label" for="file-input">🖼️ อัปโหลดรูป</label>
+        <input type="file" id="file-input" accept="image/*" style="display:none;" onchange="handleImageUpload(event)">
+        <button type="button" id="capture-btn" onclick="saveToWeb()" disabled>💾 บันทึกในเว็บ</button>
+    </div>
+
+    <div class="preview-box">
+        <video id="webcam-video" autoplay playsinline muted></video>
+        <img id="uploaded-img" alt="รูปที่อัปโหลด">
+    </div>
+    <canvas id="capture-canvas" width="320" height="320" style="display:none;"></canvas>
+
+    <!-- การ์ดแสดงคำแนะนำและระยะเวลาย่อยสลาย -->
+    <div id="info-card">
+        <h4 id="info-title">-</h4>
+        <div class="info-badge" id="info-decay">⏳ ย่อยสลาย: -</div>
+        <div id="info-advice">คำแนะนำ: -</div>
+    </div>
+
+    <div id="label-container"></div>
+
+    <!-- กราฟแสดงสถิติ -->
+    <div class="stats-section">
+        <h3>📊 กราฟสรุปสถิติขยะที่บันทึก</h3>
+        <div id="stats-chart"></div>
+    </div>
+
+    <!-- แกลเลอรีบันทึกภาพ -->
+    <div class="gallery-section">
+        <div class="gallery-header">
+            <h3 style="margin:0; font-size:16px;">📂 บันทึกการคัดแยก (<span id="count">0</span>)</h3>
+            <button type="button" id="clear-btn" onclick="clearGallery()">ล้างทั้งหมด</button>
+        </div>
+        <div id="gallery"></div>
+    </div>
+</div>
+
+<script type="text/javascript">
+    const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
+
+    // ข้อมูลคำแนะนำและระยะเวลาย่อยสลาย (แก้ชื่อคีย์ให้ตรงกับ Teachable Machine ได้เลยครับ)
+    const wasteInfo = {
+        "ขวดน้ำ": {
+            decay: "ประมาณ 450 ปี",
+            advice: "เทน้ำออกให้หมด ล้างให้สะอาด บีบให้แบน ทิ้งถังขยะรีไซเคิล (ถังสีเหลือง) หรือนำไปบริจาคทำจีวร/เสื้อรีไซเคิล"
+        },
+        "ถุงพลาสติก": {
+            decay: "ประมาณ 10–20 ปี (บางชนิดนานถึง 1,000 ปี)",
+            advice: "หากสะอาดให้นำกลับไปใช้ซ้ำ หรือรวบรวมส่งจุดรับพลาสติกยืด หากเปื้อนอาหารมากให้ทิ้งถังขยะทั่วไป"
+        },
+        "เศษอวน": {
+            decay: "ประมาณ 600 ปี",
+            advice: "อันตรายต่อสัตว์ทะเลมาก ควรรวบรวมแยกไว้ส่งโครงการรีไซเคิลอวนประมง หรือหน่วยงานอนุรักษ์ชายฝั่ง"
+        },
+        "กระป๋อง": {
+            decay: "ประมาณ 50–200 ปี",
+            advice: "ล้างคราบเครื่องดื่ม บีบให้แบน ทิ้งถังขยะรีไซเคิล (ถังสีเหลือง) เพื่อนำอลูมิเนียมไปหลอมใช้ใหม่"
+        },
+        "ขวดแก้ว": {
+            decay: "มากกว่า 1,000,000 ปี (หรือแทบไม่ย่อยสลาย)",
+            advice: "ระวังเศษแก้วบาด ห่อให้มิดชิดก่อนทิ้ง หรือแยกใส่ถังขยะรีไซเคิล (ถังสีเหลือง)"
+        },
+        "โฟม": {
+            decay: "มากกว่า 500–1,000 ปี",
+            advice: "กำจัดคราบอาหารออกแล้วทิ้งถังขยะทั่วไป (ถังสีน้ำเงิน) หรือส่งศูนย์รับกำจัดขยะโฟม"
+        }
+    };
+
+    const defaultInfo = {
+        decay: "ไม่ระบุระยะเวลา",
+        advice: "ควรคัดแยกขยะตามประเภท (ขยะทั่วไป / รีไซเคิล / อันตราย) และทิ้งในถังขยะให้เหมาะสม"
+    };
+
+    let model, labelContainer, maxPredictions;
+    let currentStream = null;
+    let currentFacingMode = "environment";
+    let mode = "none"; // "camera" หรือ "upload"
+    let isRunning = false;
+    let topLabel = "unknown";
+    let topProb = 0;
+
+    const videoEl = document.getElementById("webcam-video");
+    const imgEl = document.getElementById("uploaded-img");
+    const canvasEl = document.getElementById("capture-canvas");
+    const ctx = canvasEl.getContext("2d");
+
+    let savedRecords = JSON.parse(localStorage.getItem("marineWasteGallery") || "[]");
+    renderGallery();
+    renderStats();
+
+    async function ensureModelLoaded() {
+        if (!model) {
+            document.getElementById("status").innerText = "กำลังโหลดโมเดล AI...";
+            model = await tmImage.load(URL + "model.json", URL + "metadata.json");
+            maxPredictions = model.getTotalClasses();
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                const row = document.createElement("div");
+                row.className = "result-row";
+                row.innerHTML = `
+                    <div id="label-text-${i}">-</div>
+                    <div class="bar-bg"><div class="bar-fill" id="bar-fill-${i}"></div></div>
+                `;
+                labelContainer.appendChild(row);
+            }
+        }
+    }
+
+    async function initCamera() {
+        const startBtn = document.getElementById("start-btn");
+        startBtn.disabled = true;
+        try {
+            await ensureModelLoaded();
+            stopUploadMode();
+            mode = "camera";
+            videoEl.style.display = "block";
+            await startCamera(currentFacingMode);
+            isRunning = true;
+            window.requestAnimationFrame(loop);
+
+            document.getElementById("switch-btn").disabled = false;
+            document.getElementById("capture-btn").disabled = false;
+            updateStatusText();
+        } catch (error) {
+            document.getElementById("status").innerText = "เปิดกล้องไม่ได้: " + error.message;
+        }
+        startBtn.disabled = false;
+    }
+
+    async function startCamera(facingMode) {
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+        }
+        let stream;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { exact: facingMode }, width: 320, height: 320 },
+                audio: false
+            });
+        } catch (e) {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: facingMode },
+                audio: false
+            });
+        }
+        currentStream = stream;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        videoEl.classList.toggle("mirror", facingMode === "user");
+    }
+
+    async function switchCamera() {
+        const switchBtn = document.getElementById("switch-btn");
+        switchBtn.disabled = true;
+        currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+        try {
+            await startCamera(currentFacingMode);
+            updateStatusText();
+        } catch (error) {
+            currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+            document.getElementById("status").innerText = "ไม่สามารถสลับกล้องได้ (อุปกรณ์นี้อาจมีกล้องเดียว)";
+        }
+        switchBtn.disabled = false;
+    }
+
+    function stopCamera() {
+        isRunning = false;
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+            currentStream = null;
+        }
+        videoEl.style.display = "none";
+        document.getElementById("switch-btn").disabled = true;
+    }
+
+    function stopUploadMode() {
+        imgEl.style.display = "none";
+    }
+
+    function updateStatusText() {
+        const camName = (currentFacingMode === "environment") ? "กล้องหลัง" : "กล้องหน้า";
+        document.getElementById("status").innerText = `พร้อมใช้งาน! (${camName}) นำขยะมาส่องได้เลย`;
+    }
+
+    // ฟังก์ชันอัปโหลดรูปจากคลังภาพ
+    async function handleImageUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        stopCamera();
+        mode = "upload";
+        await ensureModelLoaded();
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            imgEl.onload = async function() {
+                imgEl.style.display = "block";
+                // วาดรูปลง canvas ขนาด 320x320 เพื่อทำนายและบันทึก
+                ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+                ctx.drawImage(imgEl, 0, 0, canvasEl.width, canvasEl.height);
+                await predict();
+                document.getElementById("capture-btn").disabled = false;
+                document.getElementById("status").innerText = "วิเคราะห์รูปที่อัปโหลดเสร็จแล้ว!";
+            };
+            imgEl.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function drawVideoToCanvas() {
+        ctx.save();
+        if (currentFacingMode === "user") {
+            ctx.translate(canvasEl.width, 0);
+            ctx.scale(-1, 1);
+        }
+        ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+        ctx.restore();
+    }
+
+    async function loop() {
+        if (!isRunning || mode !== "camera") return;
+        if (videoEl.readyState >= 2) {
+            drawVideoToCanvas();
+            await predict();
+        }
+        window.requestAnimationFrame(loop);
+    }
+
+    function getWasteInfo(label) {
+        // จับคู่แบบตรงตัวก่อน ถ้าไม่เจอให้ลองหาคำที่ใกล้เคียง
+        if (wasteInfo[label]) return wasteInfo[label];
+        for (const key in wasteInfo) {
+            if (label.includes(key) || key.includes(label)) {
+                return wasteInfo[key];
+            }
+        }
+        return defaultInfo;
+    }
+
+    async function predict() {
+        const prediction = await model.predict(canvasEl);
+        let highestProb = 0;
+        let highestClass = "";
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const className = prediction[i].className;
+            const probPercent = (prediction[i].probability * 100).toFixed(0);
+
+            document.getElementById(`label-text-${i}`).innerText = `${className}: ${probPercent}%`;
+            document.getElementById(`bar-fill-${i}`).style.width = `${probPercent}%`;
+
+            if (prediction[i].probability > highestProb) {
+                highestProb = prediction[i].probability;
+                highestClass = className;
+            }
+        }
+        topLabel = highestClass;
+        topProb = (highestProb * 100).toFixed(0);
+
+        // อัปเดตการ์ดคำแนะนำและระยะเวลาย่อยสลาย
+        const info = getWasteInfo(topLabel);
+        document.getElementById("info-card").style.display = "block";
+        document.getElementById("info-title").innerText = `ผลวิเคราะห์: ${topLabel} (${topProb}%)`;
+        document.getElementById("info-decay").innerText = `⏳ ระยะเวลาย่อยสลาย: ${info.decay}`;
+        document.getElementById("info-advice").innerText = `💡 คำแนะนำ: ${info.advice}`;
+    }
+
+    function saveToWeb() {
+        if (mode === "none") return;
+        if (mode === "camera") drawVideoToCanvas();
+
+        const imageData = canvasEl.toDataURL('image/jpeg', 0.7);
+        const now = new Date();
+        const timeStr = now.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+        const info = getWasteInfo(topLabel);
+
+        const record = {
+            id: Date.now(),
+            label: topLabel,
+            prob: topProb,
+            decay: info.decay,
+            time: timeStr,
+            image: imageData
+        };
+
+        savedRecords.unshift(record);
+        try {
+            localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
+            renderGallery();
+            renderStats();
+        } catch (e) {
+            alert("พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็มแล้ว กรุณาลบรูปเก่าออกบางส่วนครับ");
+            savedRecords.shift();
+        }
+    }
+
+    // วาดกราฟแท่งสรุปสถิติจากข้อมูลในแกลเลอรี
+    function renderStats() {
+        const statsDiv = document.getElementById("stats-chart");
+        if (savedRecords.length === 0) {
+            statsDiv.innerHTML = "<p style='color:#888; font-size:13px; text-align:center;'>ยังไม่มีข้อมูลสำหรับสร้างกราฟ</p>";
+            return;
+        }
+
+        const counts = {};
+        savedRecords.forEach(item => {
+            counts[item.label] = (counts[item.label] || 0) + 1;
+        });
+
+        const total = savedRecords.length;
+        // เรียงจากมากไปน้อย
+        const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+
+        statsDiv.innerHTML = "";
+        sorted.forEach(([label, count]) => {
+            const pct = Math.round((count / total) * 100);
+            const row = document.createElement("div");
+            row.className = "stat-row";
+            row.innerHTML = `
+                <div class="stat-label">
+                    <span><b>${label}</b></span>
+                    <span>${count} ชิ้น (${pct}%)</span>
+                </div>
+                <div class="stat-bar-bg">
+                    <div class="stat-bar-fill" style="width:${pct}%;"></div>
+                </div>
+            `;
+            statsDiv.appendChild(row);
+        });
+    }
+
+    function renderGallery() {
+        const gallery = document.getElementById("gallery");
+        document.getElementById("count").innerText = savedRecords.length;
+        gallery.innerHTML = "";
+
+        if (savedRecords.length === 0) {
+            gallery.innerHTML = "<p style='color:#888; grid-column:1/-1; text-align:center;'>ยังไม่มีข้อมูลที่บันทึกไว้</p>";
+            return;
+        }
+
+        savedRecords.forEach(item => {
+            const card = document.createElement("div");
+            card.className = "photo-card";
+            card.innerHTML = `
+                <img src="${item.image}" alt="${item.label}">
+                <div class="photo-meta">${item.label} (${item.prob}%)</div>
+                ${item.decay ? `<div class="photo-decay">⏳ ${item.decay}</div>` : ""}
+                <div class="photo-time">${item.time}</div>
+                <div class="card-actions">
+                    <button type="button" onclick="downloadOne('${item.image}', '${item.label}_${item.prob}%')">⬇️</button>
+                    <button type="button" style="background:#e63946;" onclick="deleteOne(${item.id})">🗑️</button>
+                </div>
+            `;
+            gallery.appendChild(card);
+        });
+    }
+
+    function downloadOne(dataUrl, name) {
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `${name}.jpg`;
+        link.click();
+    }
+
+    function deleteOne(id) {
+        savedRecords = savedRecords.filter(item => item.id !== id);
+        localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
+        renderGallery();
+        renderStats();
+    }
+
+    function clearGallery() {
+        if (savedRecords.length === 0) return;
+        if (confirm("ต้องการล้างรูปและสถิติที่บันทึกไว้ทั้งหมดใช่ไหม?")) {
+            savedRecords = [];
+            localStorage.removeItem("marineWasteGallery");
+            renderGallery();
+            renderStats();
+        }
+    }
+</script>
+
+</body>
+</html>
