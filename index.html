@@ -27,8 +27,8 @@
             background-color: #0077b6;
             color: white;
             border: none;
-            padding: 12px 18px;
-            margin: 6px 4px;
+            padding: 12px 16px;
+            margin: 5px 3px;
             font-size: 15px;
             border-radius: 8px;
             cursor: pointer;
@@ -36,6 +36,8 @@
         }
         button:hover { background-color: #023e8a; }
         button:disabled { background-color: #b0c4de; cursor: not-allowed; }
+        #switch-btn { background-color: #f4a261; }
+        #switch-btn:hover { background-color: #e76f51; }
         #capture-btn { background-color: #2a9d8f; }
         #capture-btn:hover { background-color: #21867a; }
         #clear-btn { background-color: #e63946; font-size: 13px; padding: 8px 12px; }
@@ -121,6 +123,7 @@
 
     <div>
         <button type="button" id="start-btn" onclick="init()">เปิดกล้องเริ่มทำงาน</button>
+        <button type="button" id="switch-btn" onclick="switchCamera()" disabled>🔄 สลับกล้อง</button>
         <button type="button" id="capture-btn" onclick="saveToWeb()" disabled>📸 ถ่ายและบันทึกในเว็บ</button>
     </div>
 
@@ -141,6 +144,8 @@
     const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
 
     let model, webcam, labelContainer, maxPredictions;
+    let isRunning = false;
+    let currentFacingMode = "environment"; // เริ่มต้นที่กล้องหลัง (environment)
     let topLabel = "unknown";
     let topProb = 0;
 
@@ -155,17 +160,12 @@
         statusText.innerText = "กำลังโหลดโมเดล AI และเปิดกล้อง...";
 
         try {
-            model = await tmImage.load(URL + "model.json", URL + "metadata.json");
-            maxPredictions = model.getTotalClasses();
+            if (!model) {
+                model = await tmImage.load(URL + "model.json", URL + "metadata.json");
+                maxPredictions = model.getTotalClasses();
+            }
 
-            webcam = new tmImage.Webcam(320, 320, true);
-            await webcam.setup();
-            await webcam.play();
-            window.requestAnimationFrame(loop);
-
-            const webcamContainer = document.getElementById("webcam-container");
-            webcamContainer.innerHTML = "";
-            webcamContainer.appendChild(webcam.canvas);
+            await startCamera();
 
             labelContainer = document.getElementById("label-container");
             labelContainer.innerHTML = "";
@@ -179,8 +179,12 @@
                 labelContainer.appendChild(row);
             }
 
+            isRunning = true;
+            window.requestAnimationFrame(loop);
+
+            document.getElementById("switch-btn").disabled = false;
             document.getElementById("capture-btn").disabled = false;
-            statusText.innerText = "พร้อมใช้งาน! นำขยะมาส่องหน้ากล้องได้เลย";
+            updateStatusText();
         } catch (error) {
             statusText.innerText = "เกิดข้อผิดพลาด: กรุณาตรวจสอบการอนุญาตใช้กล้องหรืออินเทอร์เน็ต";
             startBtn.disabled = false;
@@ -188,7 +192,52 @@
         }
     }
 
+    async function startCamera() {
+        // ถ้ามีกล้องเปิดอยู่เดิม ให้ปิดก่อนสลับ
+        if (webcam) {
+            await webcam.stop();
+        }
+
+        // กล้องหน้าให้กลับด้าน (flip = true) / กล้องหลังไม่ต้องกลับด้าน (flip = false)
+        const flip = (currentFacingMode === "user");
+        webcam = new tmImage.Webcam(320, 320, flip);
+
+        try {
+            await webcam.setup({ facingMode: currentFacingMode });
+        } catch (e) {
+            // กรณีอุปกรณ์ไม่มีกล้องหลัง (เช่น คอมพิวเตอร์) ให้สลับไปใช้กล้องที่มีแทน
+            await webcam.setup();
+        }
+        await webcam.play();
+
+        const webcamContainer = document.getElementById("webcam-container");
+        webcamContainer.innerHTML = "";
+        webcamContainer.appendChild(webcam.canvas);
+    }
+
+    async function switchCamera() {
+        const switchBtn = document.getElementById("switch-btn");
+        switchBtn.disabled = true;
+        currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+        document.getElementById("status").innerText = "กำลังสลับกล้อง...";
+        
+        try {
+            await startCamera();
+            updateStatusText();
+        } catch (error) {
+            document.getElementById("status").innerText = "ไม่สามารถสลับกล้องได้ (อุปกรณ์นี้อาจมีกล้องเดียว)";
+            console.error(error);
+        }
+        switchBtn.disabled = false;
+    }
+
+    function updateStatusText() {
+        const camName = (currentFacingMode === "environment") ? "กล้องหลัง" : "กล้องหน้า";
+        document.getElementById("status").innerText = `พร้อมใช้งาน! (${camName}) นำขยะมาส่องได้เลย`;
+    }
+
     async function loop() {
+        if (!isRunning) return;
         webcam.update();
         await predict();
         window.requestAnimationFrame(loop);
@@ -215,11 +264,9 @@
         topProb = (highestProb * 100).toFixed(0);
     }
 
-    // ฟังก์ชันถ่ายรูปและบันทึกลงในหน้าเว็บ (localStorage)
     function saveToWeb() {
         if (!webcam || !webcam.canvas) return;
 
-        // แปลงภาพเป็น JPEG ขนาดกะทัดรัดเพื่อให้เก็บได้หลายรูป
         const imageData = webcam.canvas.toDataURL('image/jpeg', 0.7);
         const now = new Date();
         const timeStr = now.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
@@ -232,7 +279,7 @@
             image: imageData
         };
 
-        savedRecords.unshift(record); // เพิ่มรูปใหม่ไว้ด้านบนสุด
+        savedRecords.unshift(record);
         try {
             localStorage.setItem("marineWasteGallery", JSON.stringify(savedRecords));
             renderGallery();
@@ -242,7 +289,6 @@
         }
     }
 
-    // แสดงรายการรูปในแกลเลอรี
     function renderGallery() {
         const gallery = document.getElementById("gallery");
         const countEl = document.getElementById("count");
