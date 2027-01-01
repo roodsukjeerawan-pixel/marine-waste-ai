@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคัดแยกขยะทะเล AI</title>
+    <!-- โหลดไลบรารี TensorFlow.js และ Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            background-color: #f0f8ff;
+            color: #0b3d91;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 500px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        button {
+            background-color: #0077b6;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            margin: 8px 4px;
+            font-size: 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #023e8a;
+        }
+        button:disabled {
+            background-color: #b0c4de;
+            cursor: not-allowed;
+        }
+        #capture-btn {
+            background-color: #2a9d8f;
+        }
+        #capture-btn:hover {
+            background-color: #21867a;
+        }
+        #webcam-container canvas {
+            border-radius: 10px;
+            margin-top: 15px;
+            max-width: 100%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        #label-container {
+            margin-top: 20px;
+            text-align: left;
+            font-size: 16px;
+        }
+        .result-row {
+            margin-bottom: 10px;
+        }
+        .bar-bg {
+            background-color: #e0e0e0;
+            border-radius: 5px;
+            overflow: hidden;
+            height: 18px;
+            margin-top: 4px;
+        }
+        .bar-fill {
+            background-color: #00b4d8;
+            height: 100%;
+            width: 0%;
+            transition: width 0.1s;
+        }
+        #status {
+            color: #666;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🌊 ระบบคัดแยกขยะทะเล AI</h2>
+    <p id="status">กดปุ่ม "เปิดกล้องเริ่มทำงาน" เพื่อโหลดโมเดล</p>
+
+    <div>
+        <button type="button" id="start-btn" onclick="init()">เปิดกล้องเริ่มทำงาน</button>
+        <button type="button" id="capture-btn" onclick="savePhoto()" disabled>📸 ถ่ายรูปและบันทึก</button>
+    </div>
+
+    <div id="webcam-container"></div>
+    <div id="label-container"></div>
+</div>
+
+<script type="text/javascript">
+    // ลิงก์โมเดล Teachable Machine ของคุณ
+    const URL = "https://teachablemachine.withgoogle.com/models/1-T9G-Rp7/";
+
+    let model, webcam, labelContainer, maxPredictions;
+    let topLabel = "unknown";
+    let topProb = 0;
+
+    async function init() {
+        const startBtn = document.getElementById("start-btn");
+        const statusText = document.getElementById("status");
+        startBtn.disabled = true;
+        statusText.innerText = "กำลังโหลดโมเดล AI และเปิดกล้อง...";
+
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        try {
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            const flip = true;
+            webcam = new tmImage.Webcam(320, 320, flip);
+            await webcam.setup();
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            const webcamContainer = document.getElementById("webcam-container");
+            webcamContainer.innerHTML = "";
+            webcamContainer.appendChild(webcam.canvas);
+
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                const row = document.createElement("div");
+                row.className = "result-row";
+                row.innerHTML = `
+                    <div id="label-text-${i}">-</div>
+                    <div class="bar-bg"><div class="bar-fill" id="bar-fill-${i}"></div></div>
+                `;
+                labelContainer.appendChild(row);
+            }
+
+            document.getElementById("capture-btn").disabled = false;
+            statusText.innerText = "พร้อมใช้งาน! นำขยะมาส่องหน้ากล้องได้เลย";
+        } catch (error) {
+            statusText.innerText = "เกิดข้อผิดพลาด: กรุณาตรวจสอบการอนุญาตใช้กล้องหรืออินเทอร์เน็ต";
+            startBtn.disabled = false;
+            console.error(error);
+        }
+    }
+
+    async function loop() {
+        webcam.update();
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        let highestProb = 0;
+        let highestClass = "";
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const className = prediction[i].className;
+            const probPercent = (prediction[i].probability * 100).toFixed(0);
+
+            document.getElementById(`label-text-${i}`).innerText = `${className}: ${probPercent}%`;
+            document.getElementById(`bar-fill-${i}`).style.width = `${probPercent}%`;
+
+            if (prediction[i].probability > highestProb) {
+                highestProb = prediction[i].probability;
+                highestClass = className;
+            }
+        }
+        topLabel = highestClass;
+        topProb = (highestProb * 100).toFixed(0);
+    }
+
+    function savePhoto() {
+        if (!webcam || !webcam.canvas) return;
+
+        const canvas = webcam.canvas;
+        const link = document.createElement('a');
+        
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+        link.download = `${topLabel}_${topProb}%_${timestamp}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    }
+</script>
+
+</body>
+</html>
